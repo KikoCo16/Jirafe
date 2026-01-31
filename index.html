@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jirafe - Gestion Agile</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #0052cc;
+            --danger: #de350b;
+            --bg-page: #f4f5f7;
+            --bg-column: #ebecf0;
+            --text-main: #172b4d;
+            --shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            margin: 0;
+            display: flex; flex-direction: column; height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background: white; padding: 10px 15px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #dfe1e6; flex-shrink: 0;
+        }
+
+        .brand { display: flex; align-items: center; gap: 8px; }
+        .brand img { height: 20px; }
+        .brand span { font-weight: 600; font-size: 1.1rem; color: #42526E; }
+
+        .btn-add {
+            background: var(--primary); color: white; border: none;
+            padding: 8px 12px; border-radius: 3px; cursor: pointer; font-weight: 600;
+        }
+
+        /* BOARD */
+        .board { 
+            display: flex; gap: 15px; padding: 15px; flex-grow: 1; 
+            overflow-x: auto; scroll-snap-type: x mandatory;
+        }
+        
+        .column {
+            background: var(--bg-column); width: 85vw; min-width: 280px; max-width: 320px;
+            border-radius: 3px; display: flex; flex-direction: column;
+            scroll-snap-align: center; height: calc(100% - 20px);
+        }
+        
+        .column-header { padding: 12px; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; color: #5e6c84; }
+        .task-list { padding: 8px; flex-grow: 1; overflow-y: auto; }
+
+        /* CARDS */
+        .card {
+            background: white; border-radius: 3px; padding: 12px; margin-bottom: 10px;
+            box-shadow: var(--shadow); position: relative;
+        }
+        
+        .card-title { font-size: 0.9rem; margin-bottom: 10px; font-weight: 500; line-height: 1.4; }
+        
+        .controls { display: flex; gap: 5px; margin-bottom: 10px; border-bottom: 1px solid #f4f5f7; padding-bottom: 8px; }
+        
+        .btn-action { 
+            background: #f4f5f7; border: 1px solid #ddd; border-radius: 3px; 
+            padding: 4px; cursor: pointer; font-size: 11px; flex: 1;
+            display: flex; align-items: center; justify-content: center;
+        }
+        
+        .btn-delete { color: var(--danger); border-color: #ffbdad; }
+        .btn-delete:hover { background: #ffebe6; }
+
+        .card-footer { display: flex; justify-content: space-between; align-items: center; }
+        
+        .badge { padding: 2px 4px; border-radius: 2px; font-size: 0.65rem; text-transform: uppercase; font-weight: bold; }
+        .priority-high { color: #bf2600; background: #ffebe6; }
+        .priority-medium { color: #854600; background: #fff0b3; }
+        .priority-low { color: #006644; background: #e3fcef; }
+
+        .points { font-size: 11px; background: #dfe1e6; padding: 1px 6px; border-radius: 10px; font-weight: 600; }
+
+        /* MODAL */
+        #modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(9, 30, 66, 0.7); z-index: 100; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: white; padding: 20px; border-radius: 5px; width: 90%; max-width: 400px;
+            display: flex; flex-direction: column; gap: 12px;
+        }
+        input, select { padding: 10px; border: 1px solid #ddd; border-radius: 3px; font-size: 16px; /* Évite le zoom auto iOS */ }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <img src="https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/atlassian-jira-icon.png" alt="Jira">
+        <span>Jirafe</span>
+    </div>
+    <button class="btn-add" onclick="showModal()">+ Créer</button>
+</header>
+
+<main class="board">
+    <div class="column"><div class="column-header">À Faire</div><div class="task-list" id="todo"></div></div>
+    <div class="column"><div class="column-header">En Cours</div><div class="task-list" id="inprogress"></div></div>
+    <div class="column"><div class="column-header">Terminé</div><div class="task-list" id="done"></div></div>
+</main>
+
+<div id="modal">
+    <div class="modal-content">
+        <h3>Nouveau Ticket</h3>
+        <input type="text" id="t-title" placeholder="Titre du ticket">
+        <select id="t-priority">
+            <option value="low">Priorité: Basse</option>
+            <option value="medium" selected>Priorité: Moyenne</option>
+            <option value="high">Priorité: Haute</option>
+        </select>
+        <input type="number" id="t-diff" placeholder="Points d'effort (ex: 3)">
+        <div style="display:flex; justify-content: flex-end; gap:10px; margin-top: 10px;">
+            <button onclick="closeModal()" style="background:none; border:none; cursor:pointer">Annuler</button>
+            <button class="btn-add" onclick="saveTicket()">Créer</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // PWA Manifest dynamique
+    const manifest = {
+        "name": "Jirafe", "short_name": "Jirafe", "start_url": window.location.href,
+        "display": "standalone", "background_color": "#f4f5f7", "theme_color": "#0052cc",
+        "icons": [{"src": "https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/atlassian-jira-icon.png", "sizes": "512x512", "type": "image/png"}]
+    };
+    const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+    const link = document.createElement('link'); link.rel = 'manifest'; link.href = URL.createObjectURL(blob);
+    document.head.appendChild(link);
+
+    const statuses = ["todo", "inprogress", "done"];
+    let tickets = JSON.parse(localStorage.getItem('jirafe_db_final')) || [];
+
+    function render() {
+        document.querySelectorAll('.task-list').forEach(l => l.innerHTML = '');
+        
+        tickets.forEach(t => {
+            const currentIndex = statuses.indexOf(t.status);
+            const card = document.createElement('div');
+            card.className = 'card';
+            
+            card.innerHTML = `
+                <div class="controls">
+                    ${currentIndex > 0 ? `<button class="btn-action" onclick="move('${t.id}', -1)">←</button>` : '<div style="flex:1"></div>'}
+                    <button class="btn-action btn-delete" onclick="deleteTicket('${t.id}')">🗑️</button>
+                    ${currentIndex < 2 ? `<button class="btn-action" onclick="move('${t.id}', 1)">→</button>` : '<div style="flex:1"></div>'}
+                </div>
+                <div class="card-title">${t.title}</div>
+                <div class="card-footer">
+                    <span class="badge priority-${t.priority}">${t.priority}</span>
+                    <span style="font-size:10px; color:#aaa">${t.id}</span>
+                    <span class="points">${t.diff} pts</span>
+                </div>
+            `;
+            document.getElementById(t.status).appendChild(card);
+        });
+        localStorage.setItem('jirafe_db_final', JSON.stringify(tickets));
+    }
+
+    // ACTIONS
+    window.move = (id, direction) => {
+        const ticket = tickets.find(t => t.id === id);
+        const currentIndex = statuses.indexOf(ticket.status);
+        ticket.status = statuses[currentIndex + direction];
+        render();
+    };
+
+    window.deleteTicket = (id) => {
+        if(confirm("Supprimer ce ticket ?")) {
+            tickets = tickets.filter(t => t.id !== id);
+            render();
+        }
+    };
+
+    // MODAL
+    function showModal() { document.getElementById('modal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('modal').style.display = 'none'; }
+
+    function saveTicket() {
+        const titleInput = document.getElementById('t-title');
+        if(!titleInput.value) return;
+        tickets.push({
+            id: `JF-${Math.floor(Math.random()*900)+100}`,
+            title: titleInput.value, 
+            status: 'todo',
+            priority: document.getElementById('t-priority').value,
+            diff: document.getElementById('t-diff').value || 0
+        });
+        titleInput.value = '';
+        closeModal();
+        render();
+    }
+
+    render();
+</script>
+</body>
+</html>
